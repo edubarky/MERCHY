@@ -4,9 +4,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { jsPDF } from "jspdf";
 import type { Product, ProductVariant, PriceTier, CartItem } from "@/types";
 import { getProductUnitPrice, resolveCosto, formatMXN } from "@/lib/pricing";
 import { useCart, productDraftCartItemId } from "@/lib/cart/CartContext";
+import { waitForImages, waitForFonts } from "@/lib/waitForImages";
+import { CotizacionItemCard } from "@/app/carrito/CotizacionDoc";
 import { VIEW_ORDER, type ResolvedProductAssets } from "./personalizar/types";
 import { normalizeProductKey, isGarmentProduct } from "./personalizar/printAreas";
 
@@ -528,6 +531,143 @@ function GalleryLightbox({
   );
 }
 
+// "Ficha técnica" -- el usuario pidió que mostrara el producto EXACTO
+// como se ve en una cotización real (mismo formato acordado, ver charla
+// 2026-09-16) y que se pudiera descargar en PDF igual que ahí (ver charla
+// 2026-12-10). Reutiliza CotizacionItemCard (el mismo renglón que ya usa
+// CotizacionDoc.tsx para el carrito) con un CartItem armado por el
+// llamador vía buildDraftCartItem() -- es la MISMA función que ya usa el
+// autoguardado/"Agregar al carrito" de esta página, así que la ficha
+// siempre refleja el color/talla/cantidad/técnica real que el cliente ya
+// tiene elegidos, nunca una copia aparte que se pueda desincronizar.
+// Mismo método de descarga que "Descargar cotización" en carrito/page.tsx
+// (html2canvas + jsPDF, página a la medida del contenido) para que el PDF
+// resultante se vea y se comporte igual en ambos lados.
+function FichaTecnicaModal({
+  open,
+  onClose,
+  item,
+}: {
+  open: boolean;
+  onClose: () => void;
+  item: CartItem;
+}) {
+  const [entered, setEntered] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const docRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setEntered(false);
+      return;
+    }
+    const raf = requestAnimationFrame(() => setEntered(true));
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialogRef.current?.focus();
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  async function handleDownload() {
+    if (!docRef.current || downloading) return;
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      const node = docRef.current;
+      const { default: html2canvas } = await import("html2canvas");
+      await Promise.all([waitForImages(node), waitForFonts()]);
+      const canvas = await html2canvas(node, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
+      const dataUrl = canvas.toDataURL("image/png");
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error("No se pudo generar la ficha técnica."));
+        i.src = dataUrl;
+      });
+      const margin = 24;
+      const pageWidth = 792;
+      const contentWidth = pageWidth - margin * 2;
+      const contentHeight = contentWidth * (img.height / img.width);
+      const pageHeight = contentHeight + margin * 2;
+      const pdf = new jsPDF({ unit: "pt", format: [pageWidth, pageHeight] });
+      pdf.addImage(dataUrl, "PNG", margin, margin, contentWidth, contentHeight);
+      pdf.save(`ficha-tecnica-${item.product.sku}.pdf`);
+    } catch (err) {
+      console.error("Error al generar la ficha técnica:", err);
+      setDownloadError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return (
+    <div
+      className={`fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/45 transition-opacity duration-[220ms] ease-out ${
+        entered ? "opacity-100" : "opacity-0"
+      }`}
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Ficha técnica"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className={`relative flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-[30px] bg-[#F8F7F9] outline-none transition-all duration-[220ms] ease-out ${
+          entered ? "opacity-100 scale-100" : "opacity-0 scale-95"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-4 border-b border-ui-border bg-white px-6 py-4">
+          <h2 className="font-display text-lg font-bold text-foreground">Ficha técnica</h2>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={downloading}
+              className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-dark transition-colors hover:bg-primary-light disabled:opacity-60"
+            >
+              {downloading ? "Generando..." : "Descargar PDF"}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-foreground transition-colors hover:text-primary"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        {downloadError && (
+          <p className="px-6 pt-3 text-xs text-red-500">Error: {downloadError}</p>
+        )}
+
+        <div className="overflow-auto p-6">
+          <div ref={docRef} className="mx-auto" style={{ width: 920, backgroundColor: "#ffffff", padding: 32 }}>
+            <CotizacionItemCard item={item} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // "Precios por volumen" — antes era un modal que había que abrir con clic
 // (PriceRangeModal). El usuario pidió que se viera directo en la ficha, sin
 // clic, y ligado a la cantidad real que ya tiene seleccionada (ver charla
@@ -978,6 +1118,7 @@ export default function ProductDetail({ product, priceTiers, resolvedGallery, mo
   const [colorPulse, setColorPulse] = useState(0);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [fichaTecnicaOpen, setFichaTecnicaOpen] = useState(false);
   // Colores elegidos en modo Multicolor, en el orden en que se fueron seleccionando.
   const [selectedColorIds, setSelectedColorIds] = useState<string[]>([]);
   // ¿El mismo diseño para todos los colores del multicolor, o uno
@@ -1632,7 +1773,7 @@ export default function ProductDetail({ product, priceTiers, resolvedGallery, mo
               )}
             </div>
             <div className="flex-1 flex flex-col gap-3">
-              <InfoLink icon={<DocIcon />} label="Ficha técnica" />
+              <InfoLink icon={<DocIcon />} label="Ficha técnica" onClick={() => setFichaTecnicaOpen(true)} />
               {hasSizeGuide && (
                 <InfoLink icon={<RulerIcon />} label={sizeGuideLabel} onClick={() => setSizeGuideOpen(true)} />
               )}
@@ -2099,6 +2240,13 @@ export default function ProductDetail({ product, priceTiers, resolvedGallery, mo
           index={selectedImage}
           onIndexChange={setSelectedImage}
           onClose={() => setLightboxOpen(false)}
+        />
+      )}
+      {fichaTecnicaOpen && (
+        <FichaTecnicaModal
+          open={fichaTecnicaOpen}
+          onClose={() => setFichaTecnicaOpen(false)}
+          item={buildDraftCartItem()}
         />
       )}
       <ReviewModal

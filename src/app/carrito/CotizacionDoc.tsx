@@ -19,6 +19,163 @@ import { techniqueDisplayName } from "@/lib/techniqueDisplayName";
 // que html-to-image calcula mal esas cajas y las deja fuera del PNG
 // capturado. Las tablas usan un algoritmo de layout distinto (celdas con
 // ancho fijo por columna) que sí se captura bien.
+
+// Un solo renglón (imagen + info/color/desglose) -- extraído para
+// reutilizarse tal cual en la "Ficha técnica" de la ficha de producto
+// (ver ProductDetail.tsx), que el usuario pidió que se viera "tal cuál
+// como en la cotización" (ver charla 2026-12-10), sin duplicar este
+// markup a mano en dos archivos.
+export function CotizacionItemCard({ item }: { item: CartItem }) {
+  const thumb = item.customization_snapshot?.canvas_data_url || item.product.variants?.[0]?.images?.[0];
+  const techniqueTotal = (item.customization_snapshot?.selected_techniques ?? []).reduce((s, t) => s + (t.unit_price ?? 0), 0);
+  const garmentUnit = Math.max(0, item.unit_price - techniqueTotal);
+  const sizesLabel = item.product.sizes_available.length > 1
+    ? `${item.product.sizes_available[0]} - ${item.product.sizes_available[item.product.sizes_available.length - 1]}`
+    : item.product.sizes_available[0];
+
+  return (
+    <table style={{ width: "100%" }}>
+      <tbody>
+        <tr>
+          {/* ── Imagen, centrada -- mismo criterio que Vista Previa ── */}
+          <td style={{ width: 380, verticalAlign: "top", textAlign: "center" }}>
+            {thumb ? (
+              // crossOrigin: thumb puede venir de Supabase Storage
+              // (cross-origin real, a diferencia del data URL del
+              // canvas del Personalizador) -- sin esto, html2canvas
+              // pinta la imagen pero el canvas queda "tainted" y
+              // canvas.toDataURL() truena en silencio al generar
+              // el PDF (ver charla 2026-10-13, "no pasó
+              // absolutamente nada").
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={thumb}
+                alt={item.product.name}
+                crossOrigin="anonymous"
+                style={{ maxWidth: 320, maxHeight: 320, margin: "0 auto" }}
+              />
+            ) : null}
+          </td>
+
+          {/* ── Info del producto + desglose ── */}
+          <td style={{ paddingLeft: 24, verticalAlign: "top" }}>
+            <p className="font-display text-base font-bold uppercase text-foreground">{item.product.name}</p>
+            <p className="mt-0.5 text-xs text-ui-gray">{item.product.sku}</p>
+            {item.product.description && (
+              <p className="mt-2 text-xs text-ui-gray" style={{ lineHeight: 1.5 }}>
+                {item.product.description}
+              </p>
+            )}
+
+            <table style={{ width: "100%", marginTop: 8 }}>
+              <tbody>
+                <tr className="text-xs text-foreground">
+                  <td style={{ padding: "1px 0" }}>
+                    {item.product.composition && (
+                      <>
+                        <span className="font-semibold">Composición:</span> {item.product.composition}{" "}
+                      </>
+                    )}
+                    {sizesLabel && (
+                      <>
+                        <span className="font-semibold">· Tallas:</span> {sizesLabel}
+                      </>
+                    )}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            {/* Colores disponibles del producto -- pedido
+                explícito (ver charla 2026-09-17): para que el
+                cliente vea en qué colores existe la prenda,
+                además del que eligió (fila de abajo). Sin
+                resaltar ninguno aquí -- es solo el catálogo real
+                del producto, no la elección. */}
+            {item.product.variants && item.product.variants.filter((v) => v.active).length > 1 && (
+              <div className="mt-2 flex items-center gap-1.5">
+                <span className="text-xs text-ui-gray">Colores disponibles:</span>
+                {item.product.variants
+                  .filter((v) => v.active)
+                  .map((v) => (
+                    <span
+                      key={v.id}
+                      title={v.color_name}
+                      style={{
+                        backgroundColor: v.color_hex,
+                        width: 14,
+                        height: 14,
+                        borderRadius: "50%",
+                        display: "inline-block",
+                        border: "1px solid #E5E5E5",
+                      }}
+                    />
+                  ))}
+              </div>
+            )}
+
+            {/* Color(es) elegido(s) -- con Multicolor, una fila
+                por color con su propio reparto de tallas. */}
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              {item.variants.map((v) => (
+                <span
+                  key={v.variant_id}
+                  className="flex items-center gap-1.5 rounded-full border border-ui-border px-2 py-0.5 text-[11px] text-ui-gray"
+                >
+                  <span
+                    style={{ backgroundColor: v.color_hex, width: 10, height: 10, borderRadius: "50%", display: "inline-block" }}
+                  />
+                  {v.color_name}
+                  {Object.entries(v.sizes_breakdown)
+                    .filter(([, qty]) => qty > 0)
+                    .map(([size, qty]) => ` ${size}(${qty})`)
+                    .join("")}
+                </span>
+              ))}
+            </div>
+
+            <table style={{ width: "100%", marginTop: 10 }}>
+              <tbody>
+                <tr className="text-xs text-ui-gray">
+                  <td style={{ padding: "1px 0" }}>Producto</td>
+                  <td style={{ padding: "1px 0", textAlign: "right" }}>{formatMXN(garmentUnit)}</td>
+                </tr>
+                {(item.customization_snapshot?.selected_techniques ?? []).map((t, i) => (
+                  // Llave con vista incluida -- una misma técnica
+                  // puede repetirse en varias vistas de un mismo
+                  // renglón (ver charla 2026-09-25).
+                  <tr key={`${t.technique_id}-${t.view ?? i}`} className="text-xs text-ui-gray">
+                    <td style={{ padding: "1px 0" }}>
+                      {techniqueDisplayName(t.technique_name)}
+                      {t.positions?.length ? ` · ${t.positions.join(", ")}` : ""}
+                      {t.tintas ? ` · ${t.tintas} ${t.tintas === 1 ? "tinta" : "tintas"}` : ""}
+                    </td>
+                    <td style={{ padding: "1px 0", textAlign: "right" }}>
+                      {t.needs_quote || t.unit_price == null ? "Por cotizar" : formatMXN(t.unit_price)}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="text-xs font-semibold text-foreground" style={{ borderTop: "1px dashed #E5E5E5" }}>
+                  <td style={{ padding: "3px 0 0" }}>Precio por pieza</td>
+                  <td style={{ padding: "3px 0 0", textAlign: "right" }}>{formatMXN(item.unit_price)}</td>
+                </tr>
+                <tr className="text-xs text-ui-gray">
+                  <td style={{ padding: "1px 0" }}>Cantidad</td>
+                  <td style={{ padding: "1px 0", textAlign: "right" }}>× {item.total_quantity} piezas</td>
+                </tr>
+                <tr className="font-display text-sm font-bold text-foreground" style={{ borderTop: "1px solid #1a1a1a" }}>
+                  <td style={{ padding: "4px 0 0" }}>Total</td>
+                  <td style={{ padding: "4px 0 0", textAlign: "right" }}>{formatMXN(item.total_price)} MXN</td>
+                </tr>
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
 export default function CotizacionDoc({
   items,
   subtotalConIva,
@@ -65,156 +222,11 @@ export default function CotizacionDoc({
       </table>
 
       <div className="flex flex-col">
-        {items.map((item) => {
-          const thumb = item.customization_snapshot?.canvas_data_url || item.product.variants?.[0]?.images?.[0];
-          const techniqueTotal = (item.customization_snapshot?.selected_techniques ?? []).reduce((s, t) => s + (t.unit_price ?? 0), 0);
-          const garmentUnit = Math.max(0, item.unit_price - techniqueTotal);
-          const sizesLabel = item.product.sizes_available.length > 1
-            ? `${item.product.sizes_available[0]} - ${item.product.sizes_available[item.product.sizes_available.length - 1]}`
-            : item.product.sizes_available[0];
-
-          return (
-            <table key={item.id} style={{ width: "100%", marginTop: 24, paddingBottom: 24 }}>
-              <tbody>
-                <tr>
-                  {/* ── Imagen, centrada -- mismo criterio que Vista Previa ── */}
-                  <td style={{ width: 380, verticalAlign: "top", textAlign: "center" }}>
-                    {thumb ? (
-                      // crossOrigin: thumb puede venir de Supabase Storage
-                      // (cross-origin real, a diferencia del data URL del
-                      // canvas del Personalizador) -- sin esto, html2canvas
-                      // pinta la imagen pero el canvas queda "tainted" y
-                      // canvas.toDataURL() truena en silencio al generar
-                      // el PDF (ver charla 2026-10-13, "no pasó
-                      // absolutamente nada").
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={thumb}
-                        alt={item.product.name}
-                        crossOrigin="anonymous"
-                        style={{ maxWidth: 320, maxHeight: 320, margin: "0 auto" }}
-                      />
-                    ) : null}
-                  </td>
-
-                  {/* ── Info del producto + desglose ── */}
-                  <td style={{ paddingLeft: 24, verticalAlign: "top" }}>
-                    <p className="font-display text-base font-bold uppercase text-foreground">{item.product.name}</p>
-                    <p className="mt-0.5 text-xs text-ui-gray">{item.product.sku}</p>
-                    {item.product.description && (
-                      <p className="mt-2 text-xs text-ui-gray" style={{ lineHeight: 1.5 }}>
-                        {item.product.description}
-                      </p>
-                    )}
-
-                    <table style={{ width: "100%", marginTop: 8 }}>
-                      <tbody>
-                        <tr className="text-xs text-foreground">
-                          <td style={{ padding: "1px 0" }}>
-                            {item.product.composition && (
-                              <>
-                                <span className="font-semibold">Composición:</span> {item.product.composition}{" "}
-                              </>
-                            )}
-                            {sizesLabel && (
-                              <>
-                                <span className="font-semibold">· Tallas:</span> {sizesLabel}
-                              </>
-                            )}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-
-                    {/* Colores disponibles del producto -- pedido
-                        explícito (ver charla 2026-09-17): para que el
-                        cliente vea en qué colores existe la prenda,
-                        además del que eligió (fila de abajo). Sin
-                        resaltar ninguno aquí -- es solo el catálogo real
-                        del producto, no la elección. */}
-                    {item.product.variants && item.product.variants.filter((v) => v.active).length > 1 && (
-                      <div className="mt-2 flex items-center gap-1.5">
-                        <span className="text-xs text-ui-gray">Colores disponibles:</span>
-                        {item.product.variants
-                          .filter((v) => v.active)
-                          .map((v) => (
-                            <span
-                              key={v.id}
-                              title={v.color_name}
-                              style={{
-                                backgroundColor: v.color_hex,
-                                width: 14,
-                                height: 14,
-                                borderRadius: "50%",
-                                display: "inline-block",
-                                border: "1px solid #E5E5E5",
-                              }}
-                            />
-                          ))}
-                      </div>
-                    )}
-
-                    {/* Color(es) elegido(s) -- con Multicolor, una fila
-                        por color con su propio reparto de tallas. */}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      {item.variants.map((v) => (
-                        <span
-                          key={v.variant_id}
-                          className="flex items-center gap-1.5 rounded-full border border-ui-border px-2 py-0.5 text-[11px] text-ui-gray"
-                        >
-                          <span
-                            style={{ backgroundColor: v.color_hex, width: 10, height: 10, borderRadius: "50%", display: "inline-block" }}
-                          />
-                          {v.color_name}
-                          {Object.entries(v.sizes_breakdown)
-                            .filter(([, qty]) => qty > 0)
-                            .map(([size, qty]) => ` ${size}(${qty})`)
-                            .join("")}
-                        </span>
-                      ))}
-                    </div>
-
-                    <table style={{ width: "100%", marginTop: 10 }}>
-                      <tbody>
-                        <tr className="text-xs text-ui-gray">
-                          <td style={{ padding: "1px 0" }}>Producto</td>
-                          <td style={{ padding: "1px 0", textAlign: "right" }}>{formatMXN(garmentUnit)}</td>
-                        </tr>
-                        {(item.customization_snapshot?.selected_techniques ?? []).map((t, i) => (
-                          // Llave con vista incluida -- una misma técnica
-                          // puede repetirse en varias vistas de un mismo
-                          // renglón (ver charla 2026-09-25).
-                          <tr key={`${t.technique_id}-${t.view ?? i}`} className="text-xs text-ui-gray">
-                            <td style={{ padding: "1px 0" }}>
-                              {techniqueDisplayName(t.technique_name)}
-                              {t.positions?.length ? ` · ${t.positions.join(", ")}` : ""}
-                              {t.tintas ? ` · ${t.tintas} ${t.tintas === 1 ? "tinta" : "tintas"}` : ""}
-                            </td>
-                            <td style={{ padding: "1px 0", textAlign: "right" }}>
-                              {t.needs_quote || t.unit_price == null ? "Por cotizar" : formatMXN(t.unit_price)}
-                            </td>
-                          </tr>
-                        ))}
-                        <tr className="text-xs font-semibold text-foreground" style={{ borderTop: "1px dashed #E5E5E5" }}>
-                          <td style={{ padding: "3px 0 0" }}>Precio por pieza</td>
-                          <td style={{ padding: "3px 0 0", textAlign: "right" }}>{formatMXN(item.unit_price)}</td>
-                        </tr>
-                        <tr className="text-xs text-ui-gray">
-                          <td style={{ padding: "1px 0" }}>Cantidad</td>
-                          <td style={{ padding: "1px 0", textAlign: "right" }}>× {item.total_quantity} piezas</td>
-                        </tr>
-                        <tr className="font-display text-sm font-bold text-foreground" style={{ borderTop: "1px solid #1a1a1a" }}>
-                          <td style={{ padding: "4px 0 0" }}>Total</td>
-                          <td style={{ padding: "4px 0 0", textAlign: "right" }}>{formatMXN(item.total_price)} MXN</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          );
-        })}
+        {items.map((item) => (
+          <div key={item.id} style={{ marginTop: 24, paddingBottom: 24 }}>
+            <CotizacionItemCard item={item} />
+          </div>
+        ))}
       </div>
 
       {/* Resumen general -- solo tiene sentido destacarlo aparte cuando
