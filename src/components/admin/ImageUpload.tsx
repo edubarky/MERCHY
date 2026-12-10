@@ -21,7 +21,20 @@ export default function ImageUpload({ productId, variantId, existingUrls, onUpda
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
   const supabase = createClient();
+
+  // Cada operación (subir/eliminar/portada/reordenar) ya se guarda sola,
+  // al toque, en product_variants -- no hace falta un botón aparte de
+  // "Guardar cambios" para las fotos (ver charla 2026-12-10: "me puedes
+  // agregar un botón... u opción 2, guárdalo automáticamente"). Lo único
+  // que faltaba era AVISAR que sí se guardó (o que falló) en vez de
+  // quedarse callado -- "vacío" en la UI ya ha escondido antes un error
+  // real de Supabase.
+  function flashSaved() {
+    setJustSaved(true);
+    setTimeout(() => setJustSaved(false), 1500);
+  }
 
   // Única puerta de salida para las 4 operaciones de abajo (subir,
   // eliminar, usar como portada, reordenar) -- si la PRIMERA foto del
@@ -78,15 +91,24 @@ export default function ImageUpload({ productId, variantId, existingUrls, onUpda
       newUrls.push(publicUrl);
     }
 
+    if (!newUrls.length) { setUploading(false); return; }
+
     const updated = [...existingUrls, ...newUrls];
     onUpdate(updated);
     notifyPortadaChange(updated);
 
     // Persist to DB
-    await supabase
+    const { error: dbError } = await supabase
       .from("product_variants")
       .update({ images: updated })
       .eq("id", variantId);
+
+    if (dbError) {
+      setError(`No se guardó: ${dbError.message}`);
+      onUpdate(existingUrls);
+    } else {
+      flashSaved();
+    }
 
     setUploading(false);
   }
@@ -95,10 +117,16 @@ export default function ImageUpload({ productId, variantId, existingUrls, onUpda
     const updated = existingUrls.filter((u) => u !== url);
     onUpdate(updated);
     notifyPortadaChange(updated);
-    await supabase
+    const { error: dbError } = await supabase
       .from("product_variants")
       .update({ images: updated })
       .eq("id", variantId);
+    if (dbError) {
+      setError(`No se guardó: ${dbError.message}`);
+      onUpdate(existingUrls);
+    } else {
+      flashSaved();
+    }
   }
 
   // La portada del catálogo usa la PRIMERA foto de este color (ver charla
@@ -108,10 +136,16 @@ export default function ImageUpload({ productId, variantId, existingUrls, onUpda
     const updated = [url, ...existingUrls.filter((u) => u !== url)];
     onUpdate(updated);
     notifyPortadaChange(updated);
-    await supabase
+    const { error: dbError } = await supabase
       .from("product_variants")
       .update({ images: updated })
       .eq("id", variantId);
+    if (dbError) {
+      setError(`No se guardó: ${dbError.message}`);
+      onUpdate(existingUrls);
+    } else {
+      flashSaved();
+    }
   }
 
   // Reordenar fotos intercambiando con la vecina -- ★ ya cubre "mandar al
@@ -124,10 +158,16 @@ export default function ImageUpload({ productId, variantId, existingUrls, onUpda
     [updated[idx], updated[target]] = [updated[target], updated[idx]];
     onUpdate(updated);
     notifyPortadaChange(updated);
-    await supabase
+    const { error: dbError } = await supabase
       .from("product_variants")
       .update({ images: updated })
       .eq("id", variantId);
+    if (dbError) {
+      setError(`No se guardó: ${dbError.message}`);
+      onUpdate(existingUrls);
+    } else {
+      flashSaved();
+    }
   }
 
   return (
@@ -204,6 +244,15 @@ export default function ImageUpload({ productId, variantId, existingUrls, onUpda
             </svg>
           )}
         </button>
+
+        {justSaved && (
+          <span className="flex items-center gap-1 self-center text-xs font-medium text-emerald-600">
+            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            Guardado
+          </span>
+        )}
       </div>
 
       {error && <p className="text-xs text-red-500">{error}</p>}
