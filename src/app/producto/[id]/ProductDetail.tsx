@@ -573,11 +573,8 @@ function VolumePricingLadder({
         </p>
         <p className="text-[11px] text-ui-gray">IVA incluido c/u</p>
       </div>
-      <p className="text-[11px] text-ui-gray mt-1 mb-3">
-        Entre más piezas compras, menos pagas por cada una. Toca un rango para ajustar tu cantidad.
-      </p>
 
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 mt-3 -mx-1 px-1">
         {tiers.map((tier) => {
           const price = tierPrice(tier);
           const isActive = tier.id === activeTier.id;
@@ -587,17 +584,12 @@ function VolumePricingLadder({
               key={tier.id}
               type="button"
               onClick={() => onSelectTier(tier.qty_min)}
-              className={`relative shrink-0 w-[84px] rounded-2xl py-2.5 px-1 flex flex-col items-center transition-all duration-150 ease-out ${
+              className={`relative shrink-0 w-[84px] rounded-2xl pt-2.5 pb-4 px-1 flex flex-col items-center transition-all duration-150 ease-out ${
                 isActive
                   ? "bg-primary/10 border-2 border-primary shadow-[0_0_0_4px_rgba(87,224,217,0.12)]"
                   : "bg-white border border-ui-border shadow-[0_8px_28px_rgba(15,23,42,0.05),0_2px_8px_rgba(15,23,42,0.03)] hover:-translate-y-[2px]"
               }`}
             >
-              {savings > 0 && (
-                <span className="absolute -top-2 -right-1 rounded-full bg-accent-coral px-1.5 py-0.5 text-[9px] font-bold text-white">
-                  -{savings}%
-                </span>
-              )}
               <span className="text-[11px] font-medium text-ui-gray">{tier.label}</span>
               <span className={`font-display text-[15px] font-extrabold ${isActive ? "text-primary-dark" : "text-foreground"}`}>
                 {formatMXN(price)}
@@ -605,6 +597,11 @@ function VolumePricingLadder({
               <span className={`mt-0.5 text-[9px] font-semibold ${isActive ? "text-primary-dark" : "text-transparent"}`}>
                 {isActive ? "Tu precio ✓" : "—"}
               </span>
+              {savings > 0 && (
+                <span className="absolute bottom-1 right-1 rounded-full bg-accent-coral px-1.5 py-0.5 text-[9px] font-bold text-white">
+                  -{savings}%
+                </span>
+              )}
             </button>
           );
         })}
