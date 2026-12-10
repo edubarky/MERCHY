@@ -1071,6 +1071,17 @@ export default function ProductDetail({ product, priceTiers, resolvedGallery, mo
   // Tallas propias de la variante (ej. Playera Infinity Mujer sin XXL)
   // ganan sobre las del producto cuando existen (ver Género arriba).
   const sizes = selectedVariant?.sizes_available ?? product.sizes_available;
+  // El link "Guía de Tallas"/"Medidas" solo tiene sentido si hay algo real
+  // que mostrar -- antes se basaba en isGarmentProduct, que por DEFAULT
+  // (sin PRODUCT_APPLICABLE_VIEWS propio) marca a CUALQUIER producto como
+  // prenda de los 4 costados clásicos, así que un producto sin tallas y
+  // sin guía propia (ej. Tote Bag Manta Cruda) terminaba mostrando la
+  // tabla genérica de playera (Ancho/Largo/Manga) sin venir al caso (ver
+  // charla 2026-12-10: "la guía de tallas para este producto no está
+  // habilitada"). Ahora solo se muestra con tallas reales (sizes_available)
+  // o con una guía propia agregada a mano en PRODUCT_SIZE_GUIDES (tapetes,
+  // sets...) -- nunca por default.
+  const hasSizeGuide = sizes.length > 0 || normalizeProductKey(product.name) in PRODUCT_SIZE_GUIDES;
   // Un producto SIN tallas reales (sizes_available vacío -- "Deja vacío
   // si el producto no tiene tallas", ver el form de alta en /admin) de
   // todos modos necesita UN bucket donde guardar/leer la cantidad (ver
@@ -1622,7 +1633,9 @@ export default function ProductDetail({ product, priceTiers, resolvedGallery, mo
             </div>
             <div className="flex-1 flex flex-col gap-3">
               <InfoLink icon={<DocIcon />} label="Ficha técnica" />
-              <InfoLink icon={<RulerIcon />} label={sizeGuideLabel} onClick={() => setSizeGuideOpen(true)} />
+              {hasSizeGuide && (
+                <InfoLink icon={<RulerIcon />} label={sizeGuideLabel} onClick={() => setSizeGuideOpen(true)} />
+              )}
             </div>
           </div>
 
