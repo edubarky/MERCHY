@@ -25,6 +25,15 @@
     text-wrap: balance;
   }
 
+  /* Fila de chips de "Precios por volumen" (ficha de producto) -- con
+     scroll horizontal real pero sin la barra fea encima de las tarjetas. */
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* Ficha del producto — microinteracción minimalista al hacer clic en

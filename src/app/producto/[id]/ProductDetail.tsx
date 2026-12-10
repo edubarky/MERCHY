@@ -319,34 +319,19 @@ function StarRatingInput({
 function InfoLink({
   icon,
   label,
-  accent = false,
-  active = false,
   onClick,
 }: {
   icon: React.ReactNode;
   label: string;
-  accent?: boolean;
-  /** Sección "Rango de precios": true mientras su modal está abierto —
-   * queda en turquesa (igual que :hover) hasta que se cierra, sin
-   * necesidad de que el cursor siga encima. */
-  active?: boolean;
   onClick?: () => void;
 }) {
-  // Icono y texto comparten un solo color (currentColor en el ícono, ver
-  // TagIcon) para que nunca puedan desincronizarse: coral en reposo,
-  // turquesa Merchy en hover o mientras el panel asociado está activo.
-  const accentColorClass = active ? "text-primary" : "text-accent-coral hover:text-primary";
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`group flex items-center gap-1.5 font-semibold transition-colors duration-200 text-left cursor-pointer ${
-        accent ? accentColorClass : "text-foreground hover:text-primary"
-      }`}
+      className="group flex items-center gap-1.5 font-semibold text-foreground transition-colors duration-200 text-left cursor-pointer hover:text-primary"
     >
-      <span className={accent ? "inline-flex transition-transform duration-200 group-hover:translate-x-0.5" : "inline-flex"}>
-        {icon}
-      </span>
+      <span className="inline-flex">{icon}</span>
       <span>{label}</span>
     </button>
   );
@@ -444,63 +429,37 @@ function InfoModal({
   );
 }
 
-// Modal "Rango de precios" — antes era una imagen estática con precios
-// genéricos que no correspondían al costo real de este producto (ej.
-// mostraba "$168" para 1-3 piezas de Sudadera Ocean cuando el precio real
-// es $682). Ahora calcula la tabla en vivo con el mismo costo del
-// producto y los mismos price_tiers reales que ya usa el precio
-// principal (getProductUnitPrice) -- así siempre coincide con lo que el
-// cliente realmente va a pagar. Mismo lenguaje visual/comportamiento que
-// InfoModal (overlay, animación, foco atrapado, Esc/click afuera), solo
-// que con una tabla real en vez de una imagen.
-function PriceRangeModal({
-  open,
+// Visor de la foto principal a pantalla completa, con flechas para navegar
+// todas las fotos del color seleccionado (ver charla 2026-12-10: "que se
+// haga más grande dicha foto... y que aparezcan flechitas"). Mismo
+// lenguaje visual que InfoModal (overlay, fade+scale, foco atrapado, Esc
+// cierra) -- las flechas además mueven `selectedImage`, así que al cerrar
+// el visor la miniatura seleccionada abajo queda igual de sincronizada que
+// si se hubiera navegado con las miniaturas directamente.
+function GalleryLightbox({
+  images,
+  index,
+  onIndexChange,
   onClose,
-  costo,
-  costoTiers,
-  tiers,
-  overrides,
 }: {
-  open: boolean;
+  images: string[];
+  index: number;
+  onIndexChange: (i: number) => void;
   onClose: () => void;
-  costo: number;
-  costoTiers?: Product["costo_tiers"];
-  tiers: PriceTier[];
-  overrides?: Record<string, number> | null;
 }) {
   const [entered, setEntered] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) {
-      setEntered(false);
-      return;
-    }
     const raf = requestAnimationFrame(() => setEntered(true));
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     dialogRef.current?.focus();
 
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (e.key === "Tab") {
-        const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
-        if (!focusable || focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
+      if (e.key === "Escape") { onClose(); return; }
+      if (e.key === "ArrowRight") onIndexChange((index + 1) % images.length);
+      if (e.key === "ArrowLeft") onIndexChange((index - 1 + images.length) % images.length);
     }
     document.addEventListener("keydown", handleKeyDown);
 
@@ -509,13 +468,11 @@ function PriceRangeModal({
       document.body.style.overflow = prevOverflow;
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open, onClose]);
-
-  if (!open) return null;
+  }, [onClose, onIndexChange, index, images.length]);
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/45 transition-opacity duration-[220ms] ease-out ${
+      className={`fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 transition-opacity duration-[220ms] ease-out ${
         entered ? "opacity-100" : "opacity-0"
       }`}
       onClick={onClose}
@@ -524,48 +481,133 @@ function PriceRangeModal({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Rango de precios"
+        aria-label="Foto del producto"
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`relative w-full max-w-sm rounded-[30px] bg-[#F8F7F9] p-6 outline-none transition-all duration-[220ms] ease-out ${
+        className={`relative max-w-[90vw] max-h-[85vh] outline-none transition-all duration-[220ms] ease-out ${
           entered ? "opacity-100 scale-100" : "opacity-0 scale-95"
         }`}
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Cerrar"
-          className="absolute -top-3 -right-3 flex h-8 w-8 items-center justify-center rounded-full bg-white text-foreground shadow-md transition-colors hover:text-primary"
-        >
-          ✕
-        </button>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={images[index]} alt="" className="max-w-[90vw] max-h-[85vh] w-auto h-auto block rounded-lg" />
+      </div>
 
-        <h2 className="mb-5 text-center font-display text-2xl font-bold leading-tight text-foreground">
-          Rango de
-          <br />
-          precios
-        </h2>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Cerrar"
+        className="absolute right-6 top-6 text-3xl text-white/80 hover:text-white transition-colors"
+      >
+        ✕
+      </button>
 
-        <div className="overflow-hidden rounded-2xl border border-ui-border bg-white">
-          <div className="flex bg-primary/10 px-4 py-2.5 text-xs font-bold text-primary-dark">
-            <span className="flex-1 text-center">Rango por unidades</span>
-            <span className="flex-1 text-center">
-              Precio por unidad
-              <span className="block text-[9px] font-semibold text-primary-dark/70">con IVA incluido</span>
-            </span>
-          </div>
-          {tiers.map((tier, i) => (
-            <div
+      {images.length > 1 && (
+        <>
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onIndexChange((index - 1 + images.length) % images.length); }}
+            aria-label="Foto anterior"
+            className="absolute left-4 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-2xl text-white hover:bg-white/20 transition-colors"
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onIndexChange((index + 1) % images.length); }}
+            aria-label="Foto siguiente"
+            className="absolute right-4 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-2xl text-white hover:bg-white/20 transition-colors"
+          >
+            ›
+          </button>
+          <span className="absolute bottom-6 left-1/2 -translate-x-1/2 text-sm text-white/70">
+            {index + 1} / {images.length}
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+// "Precios por volumen" — antes era un modal que había que abrir con clic
+// (PriceRangeModal). El usuario pidió que se viera directo en la ficha, sin
+// clic, y ligado a la cantidad real que ya tiene seleccionada (ver charla
+// 2026-12-10, mockup aprobado: "que se vea en el mismo detalle de
+// producto"). Mismo cálculo real que usaba el modal (getProductUnitPrice
+// con el costo/price_tiers reales del producto) -- nunca se inventan
+// precios genéricos. El rango que aplica a `quantity` se resalta igual que
+// el color/talla activos (mismo lenguaje visual ya usado en el resto de la
+// ficha), y tocar un rango salta la cantidad a su mínimo (vía
+// onSelectTier, que ya es setMainQuantity en el llamador -- misma única
+// fuente de verdad de cantidad de siempre).
+function VolumePricingLadder({
+  tiers,
+  costo,
+  costoTiers,
+  overrides,
+  quantity,
+  onSelectTier,
+}: {
+  tiers: PriceTier[];
+  costo: number;
+  costoTiers?: Product["costo_tiers"];
+  overrides?: Record<string, number> | null;
+  quantity: number;
+  onSelectTier: (qtyMin: number) => void;
+}) {
+  // Con 0-1 rango no hay nada que comparar -- no tiene sentido mostrar la
+  // tarjeta completa por una sola tarifa fija.
+  if (tiers.length < 2) return null;
+
+  const tierPrice = (tier: PriceTier) =>
+    getProductUnitPrice(resolveCosto(costo, tier.qty_min, costoTiers), tier.qty_min, tiers, overrides);
+  const basePrice = tierPrice(tiers[0]);
+  const activeTier =
+    tiers.find((t) => quantity >= t.qty_min && (t.qty_max == null || quantity <= t.qty_max)) ?? tiers[tiers.length - 1];
+
+  return (
+    <div className="rounded-2xl border border-ui-border bg-white p-4">
+      <div className="flex items-center justify-between">
+        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+          <TagIcon className="text-accent-coral" />
+          Precios por volumen
+        </p>
+        <p className="text-[11px] text-ui-gray">IVA incluido c/u</p>
+      </div>
+      <p className="text-[11px] text-ui-gray mt-1 mb-3">
+        Entre más piezas compras, menos pagas por cada una. Toca un rango para ajustar tu cantidad.
+      </p>
+
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
+        {tiers.map((tier) => {
+          const price = tierPrice(tier);
+          const isActive = tier.id === activeTier.id;
+          const savings = Math.round((1 - price / basePrice) * 100);
+          return (
+            <button
               key={tier.id}
-              className={`flex items-center px-4 py-2.5 text-sm font-semibold text-foreground ${
-                i % 2 === 1 ? "bg-gray-50" : "bg-white"
+              type="button"
+              onClick={() => onSelectTier(tier.qty_min)}
+              className={`relative shrink-0 w-[84px] rounded-2xl py-2.5 px-1 flex flex-col items-center transition-all duration-150 ease-out ${
+                isActive
+                  ? "bg-primary/10 border-2 border-primary shadow-[0_0_0_4px_rgba(87,224,217,0.12)]"
+                  : "bg-white border border-ui-border shadow-[0_8px_28px_rgba(15,23,42,0.05),0_2px_8px_rgba(15,23,42,0.03)] hover:-translate-y-[2px]"
               }`}
             >
-              <span className="flex-1 text-center">{tier.label}</span>
-              <span className="flex-1 text-center">{formatMXN(getProductUnitPrice(resolveCosto(costo, tier.qty_min, costoTiers), tier.qty_min, tiers, overrides))}</span>
-            </div>
-          ))}
-        </div>
+              {savings > 0 && (
+                <span className="absolute -top-2 -right-1 rounded-full bg-accent-coral px-1.5 py-0.5 text-[9px] font-bold text-white">
+                  -{savings}%
+                </span>
+              )}
+              <span className="text-[11px] font-medium text-ui-gray">{tier.label}</span>
+              <span className={`font-display text-[15px] font-extrabold ${isActive ? "text-primary-dark" : "text-foreground"}`}>
+                {formatMXN(price)}
+              </span>
+              <span className={`mt-0.5 text-[9px] font-semibold ${isActive ? "text-primary-dark" : "text-transparent"}`}>
+                {isActive ? "Tu precio ✓" : "—"}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -938,7 +980,7 @@ export default function ProductDetail({ product, priceTiers, resolvedGallery, mo
   // vez por activación, la animación de los puntos y el "wow" en swatches.
   const [colorPulse, setColorPulse] = useState(0);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
-  const [quantityDiscountOpen, setQuantityDiscountOpen] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   // Colores elegidos en modo Multicolor, en el orden en que se fueron seleccionando.
   const [selectedColorIds, setSelectedColorIds] = useState<string[]>([]);
   // ¿El mismo diseño para todos los colores del multicolor, o uno
@@ -1464,7 +1506,10 @@ export default function ProductDetail({ product, priceTiers, resolvedGallery, mo
               style={{ background: "radial-gradient(circle at 50% 45%, rgba(255,255,255,0.5), transparent 55%)" }}
             />
             {images[selectedImage] ? (
-              <div className={`absolute ${images[selectedImage] === modelShotUrl ? "inset-[2%]" : "inset-[9%]"}`}>
+              <div
+                className={`absolute cursor-zoom-in ${images[selectedImage] === modelShotUrl ? "inset-[2%]" : "inset-[9%]"}`}
+                onClick={() => setLightboxOpen(true)}
+              >
                 {/* <img> plano a propósito, no next/image -- el optimizador de
                     Next falla ("isn't a valid image") con los ejes reales que
                     traen acento en el nombre de archivo (ej. "ATRÁS N.png"),
@@ -1581,13 +1626,6 @@ export default function ProductDetail({ product, priceTiers, resolvedGallery, mo
             <div className="flex-1 flex flex-col gap-3">
               <InfoLink icon={<DocIcon />} label="Ficha técnica" />
               <InfoLink icon={<RulerIcon />} label={sizeGuideLabel} onClick={() => setSizeGuideOpen(true)} />
-              <InfoLink
-                icon={<TagIcon />}
-                label="Rango de precios"
-                onClick={() => setQuantityDiscountOpen(true)}
-                accent
-                active={quantityDiscountOpen}
-              />
             </div>
           </div>
 
@@ -1714,6 +1752,17 @@ export default function ProductDetail({ product, priceTiers, resolvedGallery, mo
               <p className="text-[11px] text-ui-gray" style={{ marginTop: GAP_SHORT }}>IVA incluido c/u</p>
               <p className="text-[11px] text-ui-gray">Total: {formatMXN(totalPrice)}</p>
             </div>
+          </div>
+
+          <div style={{ marginTop: GAP_LONG }}>
+            <VolumePricingLadder
+              tiers={priceTiers}
+              costo={product.costo}
+              costoTiers={product.costo_tiers}
+              overrides={product.price_overrides}
+              quantity={quantity}
+              onSelectTier={setMainQuantity}
+            />
           </div>
 
           {/* Tallas por color — visibles siempre que el producto maneje
@@ -2034,14 +2083,14 @@ export default function ProductDetail({ product, priceTiers, resolvedGallery, mo
         imgSrc={sizeGuideSrc}
         alt={sizeGuideLabel}
       />
-      <PriceRangeModal
-        open={quantityDiscountOpen}
-        onClose={() => setQuantityDiscountOpen(false)}
-        costo={product.costo}
-        costoTiers={product.costo_tiers}
-        tiers={priceTiers}
-        overrides={product.price_overrides}
-      />
+      {lightboxOpen && images.length > 0 && (
+        <GalleryLightbox
+          images={images}
+          index={selectedImage}
+          onIndexChange={setSelectedImage}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
       <ReviewModal
         open={reviewModalOpen}
         onClose={() => setReviewModalOpen(false)}
