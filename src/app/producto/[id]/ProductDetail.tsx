@@ -63,12 +63,19 @@ interface Review {
 // mostrar las fotos reales recién acomodadas en product_variants.images
 // y solo mostraba las plantillas planas del Personalizador (ver charla
 // 2026-10-12, "pq solo me salen las fotos del personalizador?").
+// Tote Bag Manta Cruda: mismo síntoma otra vez -- sus "ejes" son solo 2
+// fondos del Personalizador (Vistas del Personalizador 2/10), mientras
+// que product_variants.images ya trae 7 fotos reales curadas. El
+// usuario reportó "agregué fotos... pero no aparecen" refiriéndose a la
+// ficha pública -- sí se habían guardado (se veían bien en /admin), solo
+// que esta regla las tapaba con las 2 de fondo (ver charla 2026-12-10).
 const PRODUCTS_PREFERRING_REAL_GALLERY = new Set([
   "tapete de yoga minsk",
   "tapete century",
   "set de ejercicio bor",
   "playera over",
   "playera infantil",
+  "tote bag manta cruda",
 ]);
 
 // "Guía de Tallas" por defecto es la tabla de prenda (Ancho/Largo/Manga,
