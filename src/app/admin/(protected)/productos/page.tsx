@@ -228,7 +228,7 @@ export default function ProductosPage() {
 
       {/* Modal nuevo producto */}
       {showModal && createPortal(
-        <ModalOverlay onClose={() => setShowModal(false)}>
+        <ModalOverlay onClose={() => setShowModal(false)} closeOnBackdrop={false}>
           <div className="bg-white rounded-2xl w-full max-w-lg shadow-xl flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-ui-border">
               <h3 className="font-display font-bold text-base">Nuevo producto</h3>

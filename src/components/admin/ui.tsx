@@ -155,18 +155,23 @@ export function ModalOverlay({
   onClose,
   zIndex = 50,
   bgClassName = "bg-black/50",
+  closeOnBackdrop = true,
   children,
 }: {
   onClose: () => void;
   zIndex?: number;
   bgClassName?: string;
+  // false en formularios largos (ver charla 2026-12-10): un clic afuera
+  // por accidente no debe tirar lo capturado, solo los botones del modal
+  // (Guardar/Cancelar/×) lo cierran.
+  closeOnBackdrop?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div
       className={`fixed inset-0 flex items-center justify-center ${bgClassName} p-4`}
       style={{ zIndex }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => { if (closeOnBackdrop && e.target === e.currentTarget) onClose(); }}
     >
       {children}
     </div>
