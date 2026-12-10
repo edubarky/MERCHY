@@ -16,13 +16,14 @@ import { useSearchParams } from "next/navigation";
 export const CATEGORIES: { key: string; icon: string; label: string; categoria: string | null; q?: string }[] = [
   { key: "novedades", icon: "ICONO DE NOVEDADES.svg", label: "Más relevantes", categoria: null },
   { key: "playeras", icon: "ICONO DE PLAYERAS.svg", label: "Playeras", categoria: "playeras" },
+  // Bolsas va antes de Hoodies (ver charla 2026-12-10, pedido explícito de
+  // invertir el orden de estas dos) -- la categoría real en la base es
+  // "Tote Bags" (slug tote-bags), renombrada a "Bolsas" (slug bolsas) para
+  // que calce.
+  { key: "bolsas", icon: "ICONO DE BOLSAS.svg", label: "Bolsas", categoria: "bolsas" },
   // "Hoodies" is the label on the editable asset; the real matching DB
   // category is "sudaderas" (no separate "hoodies" category exists).
   { key: "hoodies", icon: "ICONO DE HOODIES.svg", label: "Hoodies", categoria: "sudaderas" },
-  // Pedido explícito (charla 2026-10-11): Bolsas va justo después de
-  // Hoodies, antes de Gorras -- la categoría real en la base es "Tote Bags"
-  // (slug tote-bags), renombrada a "Bolsas" (slug bolsas) para que calce.
-  { key: "bolsas", icon: "ICONO DE BOLSAS.svg", label: "Bolsas", categoria: "bolsas" },
   { key: "gorras", icon: "ICONO DE GORRAS.svg", label: "Gorras", categoria: "gorras" },
   // "Tazas" and "Termos" share one real category ("termos-y-bebidas" — the
   // catalog has no separate cups/bottles split) — narrowed with the
