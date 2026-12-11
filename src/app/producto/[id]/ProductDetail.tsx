@@ -714,7 +714,7 @@ function VolumePricingLadder({
         <p className="text-[11px] text-ui-gray">IVA incluido c/u</p>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 mt-3 -mx-1 px-1">
+      <div className="flex gap-1 overflow-x-auto no-scrollbar pb-1 mt-3">
         {tiers.map((tier) => {
           const price = tierPrice(tier);
           const isActive = tier.id === activeTier.id;
@@ -724,21 +724,23 @@ function VolumePricingLadder({
               key={tier.id}
               type="button"
               onClick={() => onSelectTier(tier.qty_min)}
-              className={`relative shrink-0 w-[84px] rounded-2xl pt-2.5 pb-4 px-1 flex flex-col items-center transition-all duration-150 ease-out ${
+              className={`relative shrink-0 w-[55px] rounded-xl pt-2 pb-2 px-0.5 flex flex-col items-center transition-all duration-150 ease-out ${
                 isActive
-                  ? "bg-primary/10 border-2 border-primary shadow-[0_0_0_4px_rgba(87,224,217,0.12)]"
-                  : "bg-white border border-ui-border shadow-[0_8px_28px_rgba(15,23,42,0.05),0_2px_8px_rgba(15,23,42,0.03)] hover:-translate-y-[2px]"
+                  ? "bg-primary/10 border-2 border-primary shadow-[0_0_0_3px_rgba(87,224,217,0.12)]"
+                  : "bg-white border border-ui-border shadow-[0_6px_18px_rgba(15,23,42,0.05),0_2px_6px_rgba(15,23,42,0.03)] hover:-translate-y-[2px]"
               }`}
             >
-              <span className="text-[11px] font-medium text-ui-gray">{tier.label}</span>
-              <span className={`font-display text-[15px] font-extrabold ${isActive ? "text-primary-dark" : "text-foreground"}`}>
+              {isActive && (
+                <span className="absolute left-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary text-[8px] font-bold text-white">
+                  ✓
+                </span>
+              )}
+              <span className="whitespace-nowrap text-[9px] font-medium text-ui-gray">{tier.label}</span>
+              <span className={`font-display text-[13px] font-extrabold ${isActive ? "text-primary-dark" : "text-foreground"}`}>
                 {formatMXN(price)}
               </span>
-              <span className={`mt-0.5 text-[9px] font-semibold ${isActive ? "text-primary-dark" : "text-transparent"}`}>
-                {isActive ? "Tu precio ✓" : "—"}
-              </span>
               {savings > 0 && (
-                <span className="absolute bottom-1 right-1 rounded-full bg-accent-coral px-1.5 py-0.5 text-[9px] font-bold text-white">
+                <span className="absolute bottom-0.5 right-0.5 rounded-full bg-accent-coral px-1 py-0.5 text-[7px] font-bold text-white">
                   -{savings}%
                 </span>
               )}
